@@ -1240,7 +1240,7 @@ function App() {
         <header className="topbar">
           <div className="brand">
             <img
-              src="/yamipick/YamiPick-logo.png"
+              src={`${import.meta.env.BASE_URL}YamiPick-logo.png`}
               alt="یامی‌پیک"
               className="brand-logo"
             />
