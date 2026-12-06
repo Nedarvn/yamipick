@@ -74,6 +74,7 @@ function App() {
     const savedFoods = localStorage.getItem("yamipick-foods");
     return savedFoods ? JSON.parse(savedFoods) : [];
   });
+  const [statsPeriod, setStatsPeriod] = useState("week");
   const [foodRecords, setFoodRecords] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
@@ -1111,22 +1112,40 @@ function App() {
   const filteredFoods = foods.filter((food) =>
     food.toLowerCase().includes(searchFood.toLowerCase()),
   );
-  const weekMealEntries = days
-    .flatMap((day) => [meals[`${day.key}-lunch`], meals[`${day.key}-dinner`]])
-    .filter(Boolean);
+  const statsStartDate =
+    statsPeriod === "week"
+      ? days[0].key
+      : getDateKey(
+          new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+        );
 
-  const plannedMealCount = weekMealEntries.length;
+  const statsEndDate =
+    statsPeriod === "week" ? days[6].key : getDateKey(new Date());
 
-  const completedDays = days.filter(
-    (day) => meals[`${day.key}-lunch`] && meals[`${day.key}-dinner`],
-  ).length;
+  const statsMealEntries = Object.entries(meals)
+    .filter(([key, food]) => {
+      const match = key.match(/^(\d{4}-\d{2}-\d{2})-(lunch|dinner)$/);
+
+      return (
+        match && food && match[1] >= statsStartDate && match[1] <= statsEndDate
+      );
+    })
+    .map(([, food]) => food);
 
   const frequentFoods = Object.entries(
-    weekMealEntries.reduce((counts, food) => {
+    statsMealEntries.reduce((counts, food) => {
       counts[food] = (counts[food] || 0) + 1;
       return counts;
     }, {}),
   ).sort((a, b) => b[1] - a[1]);
+
+  const unusedFoods = foods.filter(
+    (food) =>
+      !statsMealEntries.some(
+        (usedFood) =>
+          usedFood.trim().toLowerCase() === food.trim().toLowerCase(),
+      ),
+  );
   {
     /* ===== MEAL CARD COMPONENT ===== */
   }
@@ -1790,6 +1809,17 @@ function App() {
                         >
                           ✏️ ویرایش
                         </button>
+
+                        <button
+                          className="remove-food"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteRecipe(recipe.id);
+                          }}
+                          title="حذف دستور پخت"
+                        >
+                          🗑️
+                        </button>
                       </div>
                       {selectedRecipe?.id === recipe.id && (
                         <div
@@ -1884,45 +1914,80 @@ function App() {
         {activeTab === "stats" && (
           <section className="stats-section">
             <div className="stats-heading">
-              <h2>📊 آمار برنامه غذایی</h2>
-              <p>خلاصه وضعیت برنامه غذایی این هفته</p>
+              <div>
+                <h2>📊 آمار برنامه غذایی</h2>
+                <p>نگاهی به عادت‌های غذایی شما</p>
+              </div>
+
+              <div className="stats-period-switch">
+                <button
+                  type="button"
+                  className={statsPeriod === "week" ? "active" : ""}
+                  onClick={() => setStatsPeriod("week")}
+                >
+                  هفتگی
+                </button>
+                <button
+                  type="button"
+                  className={statsPeriod === "month" ? "active" : ""}
+                  onClick={() => setStatsPeriod("month")}
+                >
+                  ماهانه
+                </button>
+              </div>
             </div>
 
-            <div className="stats-cards">
-              <div className="stats-card">
-                <span>🍽️</span>
-                <strong>{plannedMealCount} از ۱۴</strong>
-                <p>وعده برنامه‌ریزی‌شده</p>
+            <div className="stats-panels-grid">
+              <div className="stats-panel frequent-foods">
+                <h3>⭐ غذاهای پرتکرار</h3>
+
+                {frequentFoods.length === 0 ? (
+                  <p>هنوز غذایی در این بازه برنامه‌ریزی نشده.</p>
+                ) : (
+                  <div className="frequent-food-list">
+                    {frequentFoods.slice(0, 5).map(([food, count]) => (
+                      <div className="frequent-food-item" key={food}>
+                        <span>{food}</span>
+                        <strong>{count} بار</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="stats-card">
-                <span>📅</span>
-                <strong>{completedDays} از ۷</strong>
-                <p>روز با برنامه کامل</p>
-              </div>
+              <div className="stats-panel unused-foods">
+                <h3>🧺 غذاهای استفاده‌نشده</h3>
 
-              <div className="stats-card">
-                <span>🥗</span>
-                <strong>{foods.length}</strong>
-                <p>غذای ثبت‌شده در بانک</p>
+                {foods.length === 0 ? (
+                  <p>هنوز غذایی در بانک غذا ثبت نشده.</p>
+                ) : unusedFoods.length === 0 ? (
+                  <p>همه غذاهای بانک در این بازه استفاده شده‌اند! 🎉</p>
+                ) : (
+                  <div className="unused-food-list">
+                    {unusedFoods.map((food) => (
+                      <span className="unused-food-chip" key={food}>
+                        {food}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="frequent-foods">
-              <h3>⭐ غذاهای پرتکرار این هفته</h3>
+            <div className="stats-panel food-bank-summary">
+              <h3>📚 وضعیت بانک غذا</h3>
 
-              {frequentFoods.length === 0 ? (
-                <p>هنوز وعده‌ای برای این هفته ثبت نشده.</p>
-              ) : (
-                <div className="frequent-food-list">
-                  {frequentFoods.map(([food, count]) => (
-                    <div className="frequent-food-item" key={food}>
-                      <span>{food}</span>
-                      <strong>{count} بار</strong>
-                    </div>
-                  ))}
+              <div className="food-bank-stats">
+                <div className="food-bank-stat">
+                  <strong>{foods.length}</strong>
+                  <span>غذای ثبت‌شده</span>
                 </div>
-              )}
+
+                <div className="food-bank-stat">
+                  <strong>{recipes.length}</strong>
+                  <span>دستور پخت</span>
+                </div>
+              </div>
             </div>
           </section>
         )}

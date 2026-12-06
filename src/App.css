@@ -589,8 +589,6 @@ input {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 520px;
-  overflow-y: auto;
   padding-right: 5px;
 }
 
@@ -1804,13 +1802,176 @@ input {
 }
 
 /* ===== STATS PAGE ===== */
-
 .stats-section {
   margin-top: 25px;
-  padding: 25px;
-  background: #fff;
-  border: 1px solid #f2e8e2;
+  padding: 24px;
+  background: #fffaf4;
+  border: 1px solid #f6e7d5;
   border-radius: 22px;
+}
+
+.stats-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 22px;
+}
+
+.stats-heading h2 {
+  margin: 0 0 7px;
+  color: #554438;
+  font-size: 20px;
+}
+
+.stats-heading p {
+  margin: 0;
+  color: #a18d7b;
+  font-size: 13px;
+}
+
+.stats-period-switch {
+  display: flex;
+  padding: 4px;
+  background: #f8eee2;
+  border-radius: 12px;
+  gap: 4px;
+}
+
+.stats-period-switch button {
+  border: none;
+  border-radius: 9px;
+  padding: 8px 16px;
+  background: transparent;
+  color: #927b67;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.stats-period-switch button.active {
+  background: #f39a3c;
+  color: #fff;
+  box-shadow: 0 2px 7px rgba(220, 133, 45, 0.2);
+}
+
+.stats-panels-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+.stats-panel {
+  padding: 19px;
+  background: #fff;
+  border: 1px solid #f3e9de;
+  border-radius: 17px;
+}
+
+.stats-panel h3 {
+  margin: 0 0 17px;
+  color: #65503e;
+  font-size: 16px;
+}
+
+.stats-panel > p {
+  margin: 0;
+  color: #a18d7b;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.frequent-food-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.frequent-food-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f3eee8;
+  font-size: 13px;
+}
+
+.frequent-food-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.frequent-food-item span {
+  color: #655448;
+}
+
+.frequent-food-item strong {
+  color: #e58a2f;
+  white-space: nowrap;
+}
+
+.unused-food-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.unused-food-chip {
+  padding: 7px 12px;
+  background: #fff3e4;
+  border: 1px solid #f8dfc1;
+  border-radius: 20px;
+  color: #b97835;
+  font-size: 12px;
+}
+
+.food-bank-summary {
+  margin-top: 15px;
+}
+
+.food-bank-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.food-bank-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 17px;
+  background: #fff6eb;
+  border-radius: 14px;
+}
+
+.food-bank-stat strong {
+  color: #e58a2f;
+  font-size: 26px;
+}
+
+.food-bank-stat span {
+  color: #927b67;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .stats-section {
+    padding: 17px;
+  }
+
+  .stats-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .stats-panels-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stats-panel {
+    padding: 16px;
+  }
 }
 
 .stats-heading {
@@ -1911,10 +2072,6 @@ input {
 }
 
 @media (max-width: 600px) {
-  .stats-section {
-    padding: 17px;
-  }
-
   .stats-cards {
     grid-template-columns: 1fr;
     gap: 9px;
