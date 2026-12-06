@@ -124,8 +124,24 @@ input {
 
 .week-days {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 9px;
+  margin-top: 16px;
+  width: 100%;
+}
+
+.home-week-section {
+  margin-top: 22px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #f2e8e2;
+  border-radius: 20px;
+}
+
+.home-week-title {
+  margin: 0 0 12px;
+  color: #a4958e;
+  font-size: 13px;
 }
 
 .day {
@@ -297,6 +313,28 @@ input {
   .daily-meals .delete-button {
     padding: 8px 3px;
     font-size: 11px;
+  }
+  .home-week-section {
+    margin-top: 16px;
+    padding: 12px 8px;
+  }
+
+  .home-week-section .week-days {
+    gap: 4px;
+  }
+
+  .home-week-section .day {
+    padding: 10px 1px;
+    gap: 6px;
+  }
+
+  .home-week-section .day-name {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .home-week-section .day-date {
+    font-size: 10px;
   }
 }
 .tip {

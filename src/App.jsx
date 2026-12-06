@@ -1521,6 +1521,24 @@ function App() {
           </section>
         )}
         {activeTab === "home" && (
+          <section className="home-week-section">
+            <p className="home-week-title">{weekTitle}</p>
+
+            <div className="week-days">
+              {days.map((day, index) => (
+                <button
+                  key={day.name}
+                  className={`day ${selectedDay === index ? "active" : ""}`}
+                  onClick={() => setSelectedDay(index)}
+                >
+                  <span className="day-name">{day.name}</span>
+                  <span className="day-date">{day.date}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        {activeTab === "home" && (
           <section className="daily-meals">
             <h3>
               برنامه {days[selectedDay].name} {days[selectedDay].date}
@@ -1551,19 +1569,6 @@ function App() {
             </div>
 
             {/* ===== WEEKLY DAY AND MEAL LAYOUT ===== */}
-
-            <div className="week-days">
-              {days.map((day, index) => (
-                <button
-                  key={day.name}
-                  className={`day ${selectedDay === index ? "active" : ""}`}
-                  onClick={() => setSelectedDay(index)}
-                >
-                  <span className="day-name">{day.name}</span>
-                  <span className="day-date">{day.date}</span>
-                </button>
-              ))}
-            </div>
           </section>
         )}
 
@@ -1664,35 +1669,16 @@ function App() {
                     <div className="food-item-actions">
                       <button
                         className="assign-food-button"
-                        onClick={() => {
-                          setEditingRecipeId(recipe.id);
-                          setRecipeName(recipe.name);
-                          setRecipeIngredients(
-                            Array.isArray(recipe.ingredients) &&
-                              recipe.ingredients.length
-                              ? recipe.ingredients
-                              : [""],
-                          );
-                          setRecipeSteps(
-                            Array.isArray(recipe.steps) && recipe.steps.length
-                              ? recipe.steps
-                              : [""],
-                          );
-                          setRecipePrepTime(recipe.prep_time || "");
-                          setRecipeCookTime(recipe.cook_time || "");
-                          setRecipeServings(String(recipe.servings || 2));
-                          setRecipeFoodId(recipe.food_id || "");
-                          setRecipeModal(true);
-                        }}
+                        onClick={() => openAssignModal(food)}
                       >
-                        ✏️ ویرایش
+                        ＋ افزودن به برنامه
                       </button>
 
                       <button
                         className="remove-food"
                         onClick={(e) => {
                           e.stopPropagation();
-                          deleteRecipe(recipe.id);
+                          deleteFood(food);
                         }}
                         title="حذف دستور پخت"
                       >
@@ -2057,10 +2043,13 @@ function App() {
                 <span className="modal-emoji">
                   {modal === "lunch" ? "☀️" : "🌙"}
                 </span>
+
                 <h2>
                   {modal === "lunch" ? "ناهار چی بخوریم؟" : "شام چی بخوریم؟"}
                 </h2>
+
                 <p>اسم غذای موردنظرت رو وارد کن.</p>
+
                 <input
                   type="text"
                   value={foodName}
