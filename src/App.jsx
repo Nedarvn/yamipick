@@ -40,6 +40,7 @@ function App() {
     localStorage.setItem("yamipick-selected-day", selectedDay);
   }, [selectedDay]);
   const [weekOffset, setWeekOffset] = useState(0);
+  const [activeTab, setActiveTab] = useState("home");
   const [modalDay, setModalDay] = useState(0);
 
   const [meals, setMeals] = useState(() => {
@@ -73,6 +74,19 @@ function App() {
     const savedFoods = localStorage.getItem("yamipick-foods");
     return savedFoods ? JSON.parse(savedFoods) : [];
   });
+  const [foodRecords, setFoodRecords] = useState([]);
+  const [recipes, setRecipes] = useState([]);
+  const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [searchRecipe, setSearchRecipe] = useState("");
+  const [recipeModal, setRecipeModal] = useState(false);
+  const [editingRecipeId, setEditingRecipeId] = useState(null);
+  const [recipeName, setRecipeName] = useState("");
+  const [recipeIngredients, setRecipeIngredients] = useState([""]);
+  const [recipeSteps, setRecipeSteps] = useState([""]);
+  const [recipePrepTime, setRecipePrepTime] = useState("");
+  const [recipeCookTime, setRecipeCookTime] = useState("");
+  const [recipeServings, setRecipeServings] = useState("2");
+  const [recipeFoodId, setRecipeFoodId] = useState("");
   const [searchFood, setSearchFood] = useState("");
   const [shoppingList, setShoppingList] = useState(() => {
     const savedList = localStorage.getItem("yamipick-shopping");
@@ -198,34 +212,45 @@ function App() {
         const householdId = activeHousehold.id;
 
         const fetchRemoteData = async () => {
-          const [mealsResult, foodsResult, shoppingResult] = await Promise.all([
-            supabase
-              .from("meal_entries")
-              .select("meal_date, meal_type, food_name")
-              .eq("household_id", householdId)
-              .order("meal_date", { ascending: true }),
+          const [mealsResult, foodsResult, shoppingResult, recipesResult] =
+            await Promise.all([
+              supabase
+                .from("meal_entries")
+                .select("meal_date, meal_type, food_name")
+                .eq("household_id", householdId)
+                .order("meal_date", { ascending: true }),
 
-            supabase
-              .from("foods")
-              .select("id, name")
-              .eq("household_id", householdId)
-              .order("created_at", { ascending: true }),
+              supabase
+                .from("foods")
+                .select("id, name")
+                .eq("household_id", householdId)
+                .order("created_at", { ascending: true }),
 
-            supabase
-              .from("shopping_items")
-              .select("id, name, purchased")
-              .eq("household_id", householdId)
-              .order("created_at", { ascending: true }),
-          ]);
+              supabase
+                .from("shopping_items")
+                .select("id, name, purchased")
+                .eq("household_id", householdId)
+                .order("created_at", { ascending: true }),
+
+              supabase
+                .from("recipes")
+                .select(
+                  "id, household_id, food_id, name, image_url, ingredients, steps, prep_time, cook_time, servings, created_at, updated_at",
+                )
+                .eq("household_id", householdId)
+                .order("created_at", { ascending: false }),
+            ]);
 
           if (mealsResult.error) throw mealsResult.error;
           if (foodsResult.error) throw foodsResult.error;
           if (shoppingResult.error) throw shoppingResult.error;
+          if (recipesResult.error) throw recipesResult.error;
 
           return {
             meals: mealsResult.data || [],
             foods: foodsResult.data || [],
             shopping: shoppingResult.data || [],
+            recipes: recipesResult.data || [],
           };
         };
 
@@ -248,6 +273,7 @@ function App() {
             meals: readLocal("yamipick-meals", {}),
             foods: readLocal("yamipick-foods", []),
             shopping: readLocal("yamipick-shopping", []),
+            recipes: readLocal("yamipick-recipes", []),
           };
 
           const hasLocalData =
@@ -404,6 +430,7 @@ function App() {
         );
 
         setFoods(remoteData.foods.map((item) => item.name));
+        setFoodRecords(remoteData.foods || []);
 
         setShoppingList(
           remoteData.shopping.map((item) => ({
@@ -413,6 +440,7 @@ function App() {
             price: 0,
           })),
         );
+        setRecipes(remoteData.recipes);
       } catch (error) {
         if (!cancelled) {
           setDataMessage(error.message || "دریافت اطلاعات با مشکل مواجه شد.");
@@ -438,26 +466,34 @@ function App() {
 
     const refreshHouseholdData = async () => {
       try {
-        const [mealsResult, foodsResult, shoppingResult] = await Promise.all([
-          supabase
-            .from("meal_entries")
-            .select("meal_date, meal_type, food_name")
-            .eq("household_id", householdId),
+        const [mealsResult, foodsResult, shoppingResult, recipesResult] =
+          await Promise.all([
+            supabase
+              .from("meal_entries")
+              .select("meal_date, meal_type, food_name")
+              .eq("household_id", householdId),
 
-          supabase
-            .from("foods")
-            .select("id, name")
-            .eq("household_id", householdId),
+            supabase
+              .from("foods")
+              .select("id, name")
+              .eq("household_id", householdId),
 
-          supabase
-            .from("shopping_items")
-            .select("id, name, purchased")
-            .eq("household_id", householdId),
-        ]);
+            supabase
+              .from("shopping_items")
+              .select("id, name, purchased")
+              .eq("household_id", householdId),
+            supabase
+              .from("recipes")
+              .select(
+                "id, household_id, food_id, name, image_url, ingredients, steps, prep_time, cook_time, servings, created_at, updated_at",
+              )
+              .eq("household_id", householdId),
+          ]);
 
         if (mealsResult.error) throw mealsResult.error;
         if (foodsResult.error) throw foodsResult.error;
         if (shoppingResult.error) throw shoppingResult.error;
+        if (recipesResult.error) throw recipesResult.error;
 
         if (cancelled) return;
 
@@ -471,6 +507,8 @@ function App() {
         );
 
         setFoods(foodsResult.data.map((item) => item.name));
+        setFoodRecords(foodsResult.data || []);
+        setRecipes(recipesResult.data || []);
 
         setShoppingList(
           shoppingResult.data.map((item) => ({
@@ -515,6 +553,16 @@ function App() {
           event: "*",
           schema: "public",
           table: "shopping_items",
+          filter: `household_id=eq.${householdId}`,
+        },
+        refreshHouseholdData,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "recipes",
           filter: `household_id=eq.${householdId}`,
         },
         refreshHouseholdData,
@@ -719,6 +767,112 @@ function App() {
     setFoods((prev) => [...prev, data.name]);
     setNewFood("");
   };
+
+  const saveRecipe = async () => {
+    const name = recipeName.trim();
+
+    if (!name) {
+      alert("نام غذا رو وارد کن.");
+      return;
+    }
+
+    if (!activeHousehold?.id) {
+      alert("فضای فعالی انتخاب نشده.");
+      return;
+    }
+
+    const ingredients = recipeIngredients
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const steps = recipeSteps.map((item) => item.trim()).filter(Boolean);
+
+    if (!ingredients.length || !steps.length) {
+      alert("حداقل یک ماده اولیه و یک مرحله پخت وارد کن.");
+      return;
+    }
+
+    const recipeData = {
+      household_id: activeHousehold.id,
+      created_by: session.user.id,
+      name,
+      title: name,
+      ingredients,
+      steps,
+      prep_time: recipePrepTime ? Number(recipePrepTime) : null,
+      cook_time: recipeCookTime ? Number(recipeCookTime) : null,
+      servings: Number(recipeServings) || 2,
+      food_id: recipeFoodId || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    setDataLoading(true);
+    setDataMessage("");
+
+    try {
+      let result;
+
+      if (editingRecipeId) {
+        result = await supabase
+          .from("recipes")
+          .update(recipeData)
+          .eq("id", editingRecipeId)
+          .eq("household_id", activeHousehold.id)
+          .select()
+          .single();
+      } else {
+        result = await supabase
+          .from("recipes")
+          .insert(recipeData)
+          .select()
+          .single();
+      }
+
+      if (result.error) throw result.error;
+
+      if (editingRecipeId) {
+        setRecipes((prev) =>
+          prev.map((item) =>
+            item.id === editingRecipeId ? result.data : item,
+          ),
+        );
+      } else {
+        setRecipes((prev) => [result.data, ...prev]);
+      }
+
+      setRecipeModal(false);
+      setEditingRecipeId(null);
+      setRecipeName("");
+      setRecipeIngredients([""]);
+      setRecipeSteps([""]);
+      setRecipePrepTime("");
+      setRecipeCookTime("");
+      setRecipeServings("2");
+      setRecipeFoodId("");
+    } catch (error) {
+      console.error("Save recipe error:", error);
+      setDataMessage("ذخیره دستور پخت انجام نشد: " + error.message);
+      alert("خطا در ثبت دستور پخت: " + error.message);
+    } finally {
+      setDataLoading(false);
+    }
+  };
+  const deleteRecipe = async (recipeId) => {
+    if (!window.confirm("از حذف این دستور پخت مطمئنی؟")) return;
+
+    const { error } = await supabase
+      .from("recipes")
+      .delete()
+      .eq("id", recipeId)
+      .eq("household_id", activeHousehold.id);
+
+    if (error) {
+      setDataMessage("حذف دستور پخت انجام نشد: " + error.message);
+      return;
+    }
+
+    setRecipes((prev) => prev.filter((recipe) => recipe.id !== recipeId));
+  };
+
   const addShoppingItem = async () => {
     const name = newShoppingItem.trim();
 
@@ -835,6 +989,7 @@ function App() {
     }
 
     setFoods((prev) => prev.filter((item) => item !== food));
+    setFoodRecords((prev) => prev.filter((item) => item.name !== food));
   };
   const openModal = (type, dayIndex = selectedDay) => {
     setModalDay(dayIndex);
@@ -905,6 +1060,7 @@ function App() {
         );
       } else {
         setFoods((prev) => [...prev, data.name]);
+        setFoodRecords((prev) => [...prev, data]);
       }
     }
 
@@ -955,6 +1111,22 @@ function App() {
   const filteredFoods = foods.filter((food) =>
     food.toLowerCase().includes(searchFood.toLowerCase()),
   );
+  const weekMealEntries = days
+    .flatMap((day) => [meals[`${day.key}-lunch`], meals[`${day.key}-dinner`]])
+    .filter(Boolean);
+
+  const plannedMealCount = weekMealEntries.length;
+
+  const completedDays = days.filter(
+    (day) => meals[`${day.key}-lunch`] && meals[`${day.key}-dinner`],
+  ).length;
+
+  const frequentFoods = Object.entries(
+    weekMealEntries.reduce((counts, food) => {
+      counts[food] = (counts[food] || 0) + 1;
+      return counts;
+    }, {}),
+  ).sort((a, b) => b[1] - a[1]);
   {
     /* ===== MEAL CARD COMPONENT ===== */
   }
@@ -1333,63 +1505,69 @@ function App() {
       </header>
 
       <main className="main-content">
-        <section className="welcome">
-          <div>
-            <p className="eyebrow">خوش اومدی به یامی‌پیک!</p>
-            <h1>امروز چی بخوریم؟ 😋</h1>
-            <p className="subtitle">برای خوشمزه‌تر شدن روزت برنامه بچین.</p>
-          </div>
-          <div className="welcome-pizza">
-            <img
-              src={`${import.meta.env.BASE_URL}yamipick-pot.png`}
-              alt="یامی‌پیک"
-            />
-          </div>
-        </section>
-        {/* ===== WEEKLY MEAL PLAN ===== */}
-        <section className="week-section">
-          <div className="section-heading">
+        {activeTab === "home" && (
+          <section className="welcome">
             <div>
-              <h2>{activeHousehold?.name || "برنامه غذایی من"}</h2>
-              <p>{weekTitle}</p>
+              <p className="eyebrow">خوش اومدی به یامی‌پیک!</p>
+              <h1>امروز چی بخوریم؟ 😋</h1>
+              <p className="subtitle">برای خوشمزه‌تر شدن روزت برنامه بچین.</p>
             </div>
-
-            <div className="week-navigation">
-              <button onClick={() => setWeekOffset((prev) => prev - 1)}>
-                هفته قبل
-              </button>
-
-              <button onClick={() => setWeekOffset((prev) => prev + 1)}>
-                هفته بعد
-              </button>
+            <div className="welcome-pizza">
+              <img
+                src={`${import.meta.env.BASE_URL}yamipick-pot.png`}
+                alt="یامی‌پیک"
+              />
             </div>
-          </div>
-
-          {/* ===== WEEKLY DAY AND MEAL LAYOUT ===== */}
-
-          <div className="week-days">
-            {days.map((day, index) => (
-              <button
-                key={day.name}
-                className={`day ${selectedDay === index ? "active" : ""}`}
-                onClick={() => setSelectedDay(index)}
-              >
-                <span className="day-name">{day.name}</span>
-                <span className="day-date">{day.date}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="daily-meals">
+          </section>
+        )}
+        {activeTab === "home" && (
+          <section className="daily-meals">
             <h3>
               برنامه {days[selectedDay].name} {days[selectedDay].date}
             </h3>
 
             {renderMeal("lunch", "ناهار", "☀️", "lunch-card")}
             {renderMeal("dinner", "شام", "🌙", "dinner-card")}
-          </div>
-        </section>
-        <div className="planning-layout">
+          </section>
+        )}
+        {/* ===== WEEKLY MEAL PLAN ===== */}
+        {activeTab === "weekly" && (
+          <section className="week-section">
+            <div className="section-heading">
+              <div>
+                <h2>{activeHousehold?.name || "برنامه غذایی من"}</h2>
+                <p>{weekTitle}</p>
+              </div>
+
+              <div className="week-navigation">
+                <button onClick={() => setWeekOffset((prev) => prev - 1)}>
+                  هفته قبل
+                </button>
+
+                <button onClick={() => setWeekOffset((prev) => prev + 1)}>
+                  هفته بعد
+                </button>
+              </div>
+            </div>
+
+            {/* ===== WEEKLY DAY AND MEAL LAYOUT ===== */}
+
+            <div className="week-days">
+              {days.map((day, index) => (
+                <button
+                  key={day.name}
+                  className={`day ${selectedDay === index ? "active" : ""}`}
+                  onClick={() => setSelectedDay(index)}
+                >
+                  <span className="day-name">{day.name}</span>
+                  <span className="day-date">{day.date}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "weekly" && (
           <section className="weekly-overview">
             <div className="weekly-heading">
               <h2>📅 برنامه غذایی هفته</h2>
@@ -1425,7 +1603,8 @@ function App() {
               ))}
             </div>
           </section>
-
+        )}
+        {activeTab === "foods" && (
           <section className="food-bank">
             <div className="food-bank-heading">
               <div>
@@ -1485,14 +1664,37 @@ function App() {
                     <div className="food-item-actions">
                       <button
                         className="assign-food-button"
-                        onClick={() => openAssignModal(food)}
+                        onClick={() => {
+                          setEditingRecipeId(recipe.id);
+                          setRecipeName(recipe.name);
+                          setRecipeIngredients(
+                            Array.isArray(recipe.ingredients) &&
+                              recipe.ingredients.length
+                              ? recipe.ingredients
+                              : [""],
+                          );
+                          setRecipeSteps(
+                            Array.isArray(recipe.steps) && recipe.steps.length
+                              ? recipe.steps
+                              : [""],
+                          );
+                          setRecipePrepTime(recipe.prep_time || "");
+                          setRecipeCookTime(recipe.cook_time || "");
+                          setRecipeServings(String(recipe.servings || 2));
+                          setRecipeFoodId(recipe.food_id || "");
+                          setRecipeModal(true);
+                        }}
                       >
-                        ＋ افزودن به برنامه
+                        ✏️ ویرایش
                       </button>
+
                       <button
                         className="remove-food"
-                        onClick={() => deleteFood(food)}
-                        title="حذف غذا"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteRecipe(recipe.id);
+                        }}
+                        title="حذف دستور پخت"
                       >
                         🗑️
                       </button>
@@ -1502,83 +1704,296 @@ function App() {
               </div>
             )}
           </section>
-        </div>
-        <section className="shopping-section">
-          <div className="shopping-heading">
-            <div>
-              <h2>🛒 لیست خرید من</h2>
-              <p>چیزهایی که باید بخریم.</p>
+        )}
+
+        {activeTab === "recipes" && (
+          <section className="food-bank">
+            <div className="food-bank-heading">
+              <div>
+                <h2>👩🏻‍🍳 دستور پخت‌های من</h2>
+                <p>دستور غذاهای موردعلاقه‌ات رو اینجا نگه دار.</p>
+              </div>
+              <span className="food-count">{recipes.length} دستور</span>
             </div>
-            <span className="shopping-count">
-              {shoppingList.filter((item) => !item.purchased).length} باقی‌مانده
-            </span>
-          </div>
 
-          <div className="shopping-input-row">
-            <input
-              type="text"
-              value={newShoppingItem}
-              onChange={(e) => setNewShoppingItem(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addShoppingItem()}
-            />
-            <button onClick={addShoppingItem}>＋ افزودن</button>
-          </div>
-
-          {shoppingList.length === 0 ? (
-            <div className="empty-shopping">
-              <span>🛍️</span>
-              <p>لیست خریدت هنوز خالیه!</p>
+            <div className="food-input-row">
+              <input
+                type="text"
+                value={searchRecipe}
+                onChange={(e) => setSearchRecipe(e.target.value)}
+                placeholder="جست‌وجوی دستور پخت..."
+              />
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingRecipeId(null);
+                  setRecipeName("");
+                  setRecipeIngredients([""]);
+                  setRecipeSteps([""]);
+                  setRecipePrepTime("");
+                  setRecipeCookTime("");
+                  setRecipeServings("2");
+                  setRecipeFoodId("");
+                  setRecipeModal(true);
+                }}
+              >
+                ＋ ثبت دستور جدید
+              </button>
             </div>
-          ) : (
-            <div className="shopping-list">
-              {shoppingList.map((item) => (
-                <div
-                  className={`shopping-item ${item.purchased ? "purchased" : ""}`}
-                  key={item.id}
-                >
-                  <label className="shopping-item-name">
-                    <input
-                      type="checkbox"
-                      checked={item.purchased}
-                      onChange={() => togglePurchased(item.id)}
-                    />
-                    <span>{item.name}</span>
-                  </label>
 
-                  <button
-                    className="shopping-delete"
-                    onClick={() => deleteShoppingItem(item.id)}
-                    title="حذف کالا"
+            {recipes.filter((recipe) =>
+              (recipe.name || recipe.title || "")
+                .toLowerCase()
+                .includes(searchRecipe.trim().toLowerCase()),
+            ).length === 0 ? (
+              <div className="empty-foods">
+                <span>🥘</span>
+                <p>
+                  {recipes.length === 0
+                    ? "هنوز دستوری ثبت نکردی. اولین دستور غذات رو اضافه کن!"
+                    : "دستوری با این نام پیدا نشد."}
+                </p>
+              </div>
+            ) : (
+              <div className="food-list">
+                {recipes
+                  .filter((recipe) =>
+                    (recipe.name || recipe.title || "")
+                      .toLowerCase()
+                      .includes(searchRecipe.trim().toLowerCase()),
+                  )
+                  .map((recipe) => (
+                    <div
+                      className="food-item recipe-card"
+                      key={recipe.id}
+                      onClick={() =>
+                        setSelectedRecipe(
+                          selectedRecipe?.id === recipe.id ? null : recipe,
+                        )
+                      }
+                    >
+                      <div className="food-name">
+                        <span>🍽️</span>
+                        <strong>
+                          {recipe.name || recipe.title || "بدون نام"}
+                        </strong>
+                      </div>
+                      <div className="food-item-actions">
+                        <button
+                          className="assign-food-button"
+                          onClick={() => {
+                            setEditingRecipeId(recipe.id);
+                            setRecipeName(recipe.name);
+                            setRecipeIngredients(
+                              Array.isArray(recipe.ingredients) &&
+                                recipe.ingredients.length
+                                ? recipe.ingredients
+                                : [""],
+                            );
+                            setRecipeSteps(
+                              Array.isArray(recipe.steps) && recipe.steps.length
+                                ? recipe.steps
+                                : [""],
+                            );
+                            setRecipePrepTime(recipe.prep_time || "");
+                            setRecipeCookTime(recipe.cook_time || "");
+                            setRecipeServings(String(recipe.servings || 2));
+                            setRecipeFoodId(recipe.food_id || "");
+                            setRecipeModal(true);
+                          }}
+                        >
+                          ✏️ ویرایش
+                        </button>
+                      </div>
+                      {selectedRecipe?.id === recipe.id && (
+                        <div
+                          className="recipe-details"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <h3>مواد اولیه</h3>
+                          <ul>
+                            {(recipe.ingredients || []).map((item, index) => (
+                              <li key={index}>{item}</li>
+                            ))}
+                          </ul>
+
+                          <h3>مراحل پخت</h3>
+                          <ol>
+                            {(recipe.steps || []).map((step, index) => (
+                              <li key={index}>{step}</li>
+                            ))}
+                          </ol>
+
+                          <p>
+                            زمان آماده‌سازی: {recipe.prep_time || "—"} دقیقه
+                          </p>
+                          <p>زمان پخت: {recipe.cook_time || "—"} دقیقه</p>
+                          <p>تعداد نفرات: {recipe.servings || "—"}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeTab === "shopping" && (
+          <section className="shopping-section">
+            <div className="shopping-heading">
+              <div>
+                <h2>🛒 لیست خرید من</h2>
+                <p>چیزهایی که باید بخریم.</p>
+              </div>
+              <span className="shopping-count">
+                {shoppingList.filter((item) => !item.purchased).length}{" "}
+                باقی‌مانده
+              </span>
+            </div>
+
+            <div className="shopping-input-row">
+              <input
+                type="text"
+                value={newShoppingItem}
+                onChange={(e) => setNewShoppingItem(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addShoppingItem()}
+              />
+              <button onClick={addShoppingItem}>＋ افزودن</button>
+            </div>
+
+            {shoppingList.length === 0 ? (
+              <div className="empty-shopping">
+                <span>🛍️</span>
+                <p>لیست خریدت هنوز خالیه!</p>
+              </div>
+            ) : (
+              <div className="shopping-list">
+                {shoppingList.map((item) => (
+                  <div
+                    className={`shopping-item ${item.purchased ? "purchased" : ""}`}
+                    key={item.id}
                   >
-                    🗑️
-                  </button>
-                </div>
-              ))}
+                    <label className="shopping-item-name">
+                      <input
+                        type="checkbox"
+                        checked={item.purchased}
+                        onChange={() => togglePurchased(item.id)}
+                      />
+                      <span>{item.name}</span>
+                    </label>
+
+                    <button
+                      className="shopping-delete"
+                      onClick={() => deleteShoppingItem(item.id)}
+                      title="حذف کالا"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        {activeTab === "stats" && (
+          <section className="stats-section">
+            <div className="stats-heading">
+              <h2>📊 آمار برنامه غذایی</h2>
+              <p>خلاصه وضعیت برنامه غذایی این هفته</p>
             </div>
-          )}
-        </section>
-        <section className="tip">
-          <span>💡</span>
-          <p>یه برنامه خوب، خرید راحت‌تر و غذای خوشمزه‌تر!</p>
-        </section>
+
+            <div className="stats-cards">
+              <div className="stats-card">
+                <span>🍽️</span>
+                <strong>{plannedMealCount} از ۱۴</strong>
+                <p>وعده برنامه‌ریزی‌شده</p>
+              </div>
+
+              <div className="stats-card">
+                <span>📅</span>
+                <strong>{completedDays} از ۷</strong>
+                <p>روز با برنامه کامل</p>
+              </div>
+
+              <div className="stats-card">
+                <span>🥗</span>
+                <strong>{foods.length}</strong>
+                <p>غذای ثبت‌شده در بانک</p>
+              </div>
+            </div>
+
+            <div className="frequent-foods">
+              <h3>⭐ غذاهای پرتکرار این هفته</h3>
+
+              {frequentFoods.length === 0 ? (
+                <p>هنوز وعده‌ای برای این هفته ثبت نشده.</p>
+              ) : (
+                <div className="frequent-food-list">
+                  {frequentFoods.map(([food, count]) => (
+                    <div className="frequent-food-item" key={food}>
+                      <span>{food}</span>
+                      <strong>{count} بار</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+        {activeTab === "home" && (
+          <section className="tip">
+            <span>💡</span>
+            <p>یه برنامه خوب، خرید راحت‌تر و غذای خوشمزه‌تر!</p>
+          </section>
+        )}
       </main>
 
       <nav className="bottom-nav">
-        <button className="nav-item selected">
+        <button
+          className={`nav-item ${activeTab === "home" ? "selected" : ""}`}
+          onClick={() => setActiveTab("home")}
+        >
           <span>🏠</span>
           <small>خانه</small>
         </button>
-        <button className="nav-item">
+
+        <button
+          className={`nav-item ${activeTab === "weekly" ? "selected" : ""}`}
+          onClick={() => setActiveTab("weekly")}
+        >
           <span>📅</span>
-          <small>تقویم</small>
+          <small>برنامه هفتگی</small>
         </button>
-        <button className="nav-item">
+
+        <button
+          className={`nav-item ${activeTab === "foods" ? "selected" : ""}`}
+          onClick={() => setActiveTab("foods")}
+        >
           <span>🍲</span>
           <small>غذاها</small>
         </button>
-        <button className="nav-item">
+
+        <button
+          className={`nav-item ${activeTab === "recipes" ? "selected" : ""}`}
+          onClick={() => setActiveTab("recipes")}
+        >
+          <span>👩🏻‍🍳</span>
+          <small>دستور پخت</small>
+        </button>
+
+        <button
+          className={`nav-item ${activeTab === "shopping" ? "selected" : ""}`}
+          onClick={() => setActiveTab("shopping")}
+        >
           <span>🛒</span>
           <small>خرید</small>
+        </button>
+        <button
+          className={`nav-item ${activeTab === "stats" ? "selected" : ""}`}
+          onClick={() => setActiveTab("stats")}
+        >
+          <span>📊</span>
+          <small>آمار</small>
         </button>
       </nav>
 
@@ -1674,6 +2089,156 @@ function App() {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {recipeModal && (
+        <div className="modal-overlay" onClick={() => setRecipeModal(false)}>
+          <div
+            className="food-modal recipe-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close-modal"
+              onClick={() => setRecipeModal(false)}
+            >
+              ×
+            </button>
+
+            <span className="modal-emoji">👩🏻‍🍳</span>
+            <h2>
+              {editingRecipeId ? "ویرایش دستور پخت" : "ثبت دستور پخت جدید"}
+            </h2>
+
+            <label className="assignment-label">نام غذا</label>
+            <input
+              type="text"
+              value={recipeName}
+              onChange={(e) => setRecipeName(e.target.value)}
+              placeholder="مثلاً لازانیا"
+            />
+            <label className="assignment-label">
+              اتصال به غذای بانک غذا (اختیاری)
+            </label>
+
+            <select
+              value={recipeFoodId}
+              onChange={(e) => setRecipeFoodId(e.target.value)}
+            >
+              <option value="">بدون اتصال</option>
+              {foodRecords.map((food) => (
+                <option key={food.id} value={food.id}>
+                  {food.name}
+                </option>
+              ))}
+            </select>
+
+            <h3>🥕 مواد اولیه</h3>
+
+            {recipeIngredients.map((ingredient, index) => (
+              <div className="recipe-input-row" key={index}>
+                <input
+                  value={ingredient}
+                  onChange={(e) =>
+                    setRecipeIngredients((prev) =>
+                      prev.map((item, i) =>
+                        i === index ? e.target.value : item,
+                      ),
+                    )
+                  }
+                  placeholder={`ماده اولیه ${index + 1} و مقدار آن`}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRecipeIngredients((prev) =>
+                      prev.length > 1
+                        ? prev.filter((_, i) => i !== index)
+                        : [""],
+                    )
+                  }
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="assign-food-button"
+              onClick={() => setRecipeIngredients((prev) => [...prev, ""])}
+            >
+              ＋ افزودن ماده اولیه
+            </button>
+
+            <h3>👩🏻‍🍳 مراحل پخت</h3>
+
+            {recipeSteps.map((step, index) => (
+              <div className="recipe-input-row" key={index}>
+                <textarea
+                  value={step}
+                  onChange={(e) =>
+                    setRecipeSteps((prev) =>
+                      prev.map((item, i) =>
+                        i === index ? e.target.value : item,
+                      ),
+                    )
+                  }
+                  placeholder={`مرحله ${index + 1}`}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRecipeSteps((prev) =>
+                      prev.length > 1
+                        ? prev.filter((_, i) => i !== index)
+                        : [""],
+                    )
+                  }
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="assign-food-button"
+              onClick={() => setRecipeSteps((prev) => [...prev, ""])}
+            >
+              ＋ افزودن مرحله
+            </button>
+
+            <h3>⏱️ زمان و تعداد نفرات</h3>
+
+            <label className="assignment-label">زمان آماده‌سازی (دقیقه)</label>
+            <input
+              type="number"
+              min="0"
+              value={recipePrepTime}
+              onChange={(e) => setRecipePrepTime(e.target.value)}
+            />
+
+            <label className="assignment-label">زمان پخت (دقیقه)</label>
+            <input
+              type="number"
+              min="0"
+              value={recipeCookTime}
+              onChange={(e) => setRecipeCookTime(e.target.value)}
+            />
+
+            <label className="assignment-label">تعداد نفرات</label>
+            <input
+              type="number"
+              min="1"
+              value={recipeServings}
+              onChange={(e) => setRecipeServings(e.target.value)}
+            />
+
+            <button className="save-food" onClick={saveRecipe}>
+              {editingRecipeId ? "ذخیره تغییرات" : "ثبت دستور پخت"}
+            </button>
           </div>
         </div>
       )}
