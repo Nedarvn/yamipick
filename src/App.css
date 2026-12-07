@@ -2381,3 +2381,27 @@ input {
 .week-navigation {
   flex-shrink: 0;
 }
+.food-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.food-suggestions button {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #f1e9e3;
+  border-radius: 10px;
+  background: #fff8f2;
+  color: #8c6b5c;
+  text-align: right;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.food-suggestions button:hover {
+  background: #fff0e2;
+}

@@ -147,7 +147,7 @@ function App() {
   const [foodName, setFoodName] = useState("");
   const [addToFoodBank, setAddToFoodBank] = useState(true);
   const suggestions = foods.filter((food) =>
-    food.toLowerCase().includes(foodName.trim().toLowerCase()),
+    food.toLowerCase().startsWith(foodName.trim().toLowerCase()),
   );
   const [selectedFood, setSelectedFood] = useState("");
   const [assignmentMeal, setAssignmentMeal] = useState("lunch");
@@ -1855,7 +1855,7 @@ function App() {
             {recipes.filter((recipe) =>
               (recipe.name || recipe.title || "")
                 .toLowerCase()
-                .includes(searchRecipe.trim().toLowerCase()),
+                .startsWith(foodName.trim().toLowerCase()),
             ).length === 0 ? (
               <div className="empty-foods">
                 <span>🥘</span>
@@ -2224,6 +2224,33 @@ function App() {
                   onKeyDown={(e) => e.key === "Enter" && saveMeal()}
                   autoFocus
                 />
+                {foodName.trim() &&
+                  !foods.some(
+                    (food) =>
+                      food.trim().toLowerCase() ===
+                      foodName.trim().toLowerCase(),
+                  ) && (
+                    <div className="food-suggestions">
+                      {foods
+                        .filter(
+                          (food) =>
+                            food
+                              .toLowerCase()
+                              .startsWith(foodName.trim().toLowerCase()) &&
+                            food.toLowerCase() !==
+                              foodName.trim().toLowerCase(),
+                        )
+                        .map((food) => (
+                          <button
+                            type="button"
+                            key={food}
+                            onClick={() => setFoodName(food)}
+                          >
+                            🍽️ {food}
+                          </button>
+                        ))}
+                    </div>
+                  )}
 
                 {foodName.trim() &&
                   !foods.some(
