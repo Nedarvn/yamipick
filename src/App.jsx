@@ -40,6 +40,53 @@ function App() {
     localStorage.setItem("yamipick-selected-day", selectedDay);
   }, [selectedDay]);
   const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedWeekStart, setSelectedWeekStart] = useState(getWeekStart());
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const monthOptions = (() => {
+    const months = [];
+    const seen = new Set();
+
+    const getPersianYear = (date) => {
+      const year = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+        year: "numeric",
+      }).format(date);
+
+      return Number(
+        year.replace(/[۰-۹]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹".indexOf(digit)),
+      );
+    };
+
+    const currentPersianYear = getPersianYear(new Date());
+    const date = new Date(2026, 0, 1);
+
+    while (true) {
+      const parts = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+        month: "long",
+        year: "numeric",
+      }).formatToParts(date);
+
+      const month = parts.find((p) => p.type === "month").value;
+      const year = parts.find((p) => p.type === "year").value;
+      const numericYear = getPersianYear(date);
+      const key = `${year}-${month}`;
+
+      if (numericYear > currentPersianYear) break;
+
+      if (numericYear >= 1405 && !seen.has(key)) {
+        seen.add(key);
+
+        months.push({
+          value: key,
+          label: `${month} ${year}`,
+          date: new Date(date),
+        });
+      }
+
+      date.setDate(date.getDate() + 1);
+    }
+
+    return months;
+  })();
   const [activeTab, setActiveTab] = useState("home");
   const [modalDay, setModalDay] = useState(0);
 
@@ -84,7 +131,7 @@ function App() {
   const [recipeName, setRecipeName] = useState("");
   const [recipeIngredients, setRecipeIngredients] = useState([""]);
   const [recipeSteps, setRecipeSteps] = useState([""]);
-  const [recipePrepTime, setRecipePrepTime] = useState("");
+
   const [recipeCookTime, setRecipeCookTime] = useState("");
   const [recipeServings, setRecipeServings] = useState("2");
   const [recipeFoodId, setRecipeFoodId] = useState("");
@@ -125,7 +172,7 @@ function App() {
 
   const [copiedInviteCode, setCopiedInviteCode] = useState(null);
   const weekDays = dayNames.map((name, index) => {
-    const date = getWeekStart(weekOffset);
+    const date = new Date(selectedWeekStart);
     date.setDate(date.getDate() + index);
 
     return {
@@ -134,6 +181,9 @@ function App() {
         day: "numeric",
         month: "long",
       }).format(date),
+      dayNumber: new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+        day: "numeric",
+      }).format(date),
       key: getDateKey(date),
     };
   });
@@ -141,7 +191,7 @@ function App() {
   const weekParts = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
     month: "long",
     year: "numeric",
-  }).formatToParts(getWeekStart(weekOffset));
+  }).formatToParts(selectedWeekStart);
 
   const weekMonth = weekParts.find((part) => part.type === "month").value;
   const weekYear = weekParts.find((part) => part.type === "year").value;
@@ -236,7 +286,7 @@ function App() {
               supabase
                 .from("recipes")
                 .select(
-                  "id, household_id, food_id, name, image_url, ingredients, steps, prep_time, cook_time, servings, created_at, updated_at",
+                  "id, household_id, food_id, name, image_url, ingredients, steps, cook_time, servings, created_at, updated_at",
                 )
                 .eq("household_id", householdId)
                 .order("created_at", { ascending: false }),
@@ -486,7 +536,7 @@ function App() {
             supabase
               .from("recipes")
               .select(
-                "id, household_id, food_id, name, image_url, ingredients, steps, prep_time, cook_time, servings, created_at, updated_at",
+                "id, household_id, food_id, name, image_url, ingredients, steps, cook_time, servings, created_at, updated_at",
               )
               .eq("household_id", householdId),
           ]);
@@ -799,7 +849,7 @@ function App() {
       title: name,
       ingredients,
       steps,
-      prep_time: recipePrepTime ? Number(recipePrepTime) : null,
+
       cook_time: recipeCookTime ? Number(recipeCookTime) : null,
       servings: Number(recipeServings) || 2,
       food_id: recipeFoodId || null,
@@ -845,7 +895,7 @@ function App() {
       setRecipeName("");
       setRecipeIngredients([""]);
       setRecipeSteps([""]);
-      setRecipePrepTime("");
+
       setRecipeCookTime("");
       setRecipeServings("2");
       setRecipeFoodId("");
@@ -1551,7 +1601,7 @@ function App() {
                   onClick={() => setSelectedDay(index)}
                 >
                   <span className="day-name">{day.name}</span>
-                  <span className="day-date">{day.date}</span>
+                  <span className="day-date">{day.dayNumber}</span>
                 </button>
               ))}
             </div>
@@ -1573,15 +1623,72 @@ function App() {
             <div className="section-heading">
               <div>
                 <h2>{activeHousehold?.name || "برنامه غذایی من"}</h2>
-                <p>{weekTitle}</p>
+                <select
+                  className="month-select"
+                  value={
+                    selectedMonth ||
+                    monthOptions.find((month) => {
+                      const parts = new Intl.DateTimeFormat(
+                        "fa-IR-u-ca-persian",
+                        {
+                          month: "long",
+                          year: "numeric",
+                        },
+                      ).formatToParts(selectedWeekStart);
+
+                      return (
+                        month.value ===
+                        `${parts.find((p) => p.type === "year").value}-${parts.find((p) => p.type === "month").value}`
+                      );
+                    })?.value ||
+                    ""
+                  }
+                  onChange={(e) => {
+                    const selected = monthOptions.find(
+                      (month) => month.value === e.target.value,
+                    );
+
+                    if (selected) {
+                      const firstDay = new Date(selected.date);
+                      const daysSinceSaturday = (firstDay.getDay() + 1) % 7;
+                      firstDay.setDate(firstDay.getDate() - daysSinceSaturday);
+                      firstDay.setHours(0, 0, 0, 0);
+
+                      setSelectedWeekStart(firstDay);
+                      setSelectedMonth(selected.value);
+                    }
+                  }}
+                >
+                  {monthOptions.map((month) => (
+                    <option key={month.value} value={month.value}>
+                      {month.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="week-navigation">
-                <button onClick={() => setWeekOffset((prev) => prev - 1)}>
+                <button
+                  onClick={() =>
+                    setSelectedWeekStart((prev) => {
+                      const next = new Date(prev);
+                      next.setDate(next.getDate() - 7);
+                      return next;
+                    })
+                  }
+                >
                   هفته قبل
                 </button>
 
-                <button onClick={() => setWeekOffset((prev) => prev + 1)}>
+                <button
+                  onClick={() =>
+                    setSelectedWeekStart((prev) => {
+                      const next = new Date(prev);
+                      next.setDate(next.getDate() + 7);
+                      return next;
+                    })
+                  }
+                >
                   هفته بعد
                 </button>
               </div>
@@ -1595,7 +1702,6 @@ function App() {
           <section className="weekly-overview">
             <div className="weekly-heading">
               <h2>📅 برنامه غذایی هفته</h2>
-              <p>ناهار و شام تمام روزهای هفته</p>
             </div>
 
             <div className="weekly-grid">
@@ -1735,7 +1841,7 @@ function App() {
                   setRecipeName("");
                   setRecipeIngredients([""]);
                   setRecipeSteps([""]);
-                  setRecipePrepTime("");
+
                   setRecipeCookTime("");
                   setRecipeServings("2");
                   setRecipeFoodId("");
@@ -1800,7 +1906,7 @@ function App() {
                                 ? recipe.steps
                                 : [""],
                             );
-                            setRecipePrepTime(recipe.prep_time || "");
+
                             setRecipeCookTime(recipe.cook_time || "");
                             setRecipeServings(String(recipe.servings || 2));
                             setRecipeFoodId(recipe.food_id || "");
@@ -1826,6 +1932,8 @@ function App() {
                           className="recipe-details"
                           onClick={(e) => e.stopPropagation()}
                         >
+                          <p>زمان پخت: {recipe.cook_time || "—"} دقیقه</p>
+                          <p>تعداد نفرات: {recipe.servings || "—"}</p>
                           <h3>مواد اولیه</h3>
                           <ul>
                             {(recipe.ingredients || []).map((item, index) => (
@@ -1839,12 +1947,6 @@ function App() {
                               <li key={index}>{step}</li>
                             ))}
                           </ol>
-
-                          <p>
-                            زمان آماده‌سازی: {recipe.prep_time || "—"} دقیقه
-                          </p>
-                          <p>زمان پخت: {recipe.cook_time || "—"} دقیقه</p>
-                          <p>تعداد نفرات: {recipe.servings || "—"}</p>
                         </div>
                       )}
                     </div>
@@ -2265,14 +2367,6 @@ function App() {
             </button>
 
             <h3>⏱️ زمان و تعداد نفرات</h3>
-
-            <label className="assignment-label">زمان آماده‌سازی (دقیقه)</label>
-            <input
-              type="number"
-              min="0"
-              value={recipePrepTime}
-              onChange={(e) => setRecipePrepTime(e.target.value)}
-            />
 
             <label className="assignment-label">زمان پخت (دقیقه)</label>
             <input
