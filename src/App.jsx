@@ -114,7 +114,12 @@ function App() {
       });
     });
 
-    return migratedMeals;
+    return Object.fromEntries(
+      Object.entries(migratedMeals).map(([key, value]) => [
+        key,
+        Array.isArray(value) ? value : value ? [value] : [],
+      ]),
+    );
   });
 
   const [foods, setFoods] = useState(() => {
@@ -145,6 +150,7 @@ function App() {
   const [newFood, setNewFood] = useState("");
   const [modal, setModal] = useState(null);
   const [foodName, setFoodName] = useState("");
+  const [foodName2, setFoodName2] = useState("");
   const [addToFoodBank, setAddToFoodBank] = useState(true);
   const suggestions = foods.filter((food) =>
     food.toLowerCase().startsWith(foodName.trim().toLowerCase()),
@@ -267,7 +273,7 @@ function App() {
             await Promise.all([
               supabase
                 .from("meal_entries")
-                .select("meal_date, meal_type, food_name")
+                .select("meal_date, meal_type, food_name, food_name_2")
                 .eq("household_id", householdId)
                 .order("meal_date", { ascending: true }),
 
@@ -340,20 +346,31 @@ function App() {
             remoteData.shopping.length === 0;
 
           if (cloudIsEmpty) {
-            const mealRows = Object.entries(localSnapshot.meals || []).flatMap(
+            const mealRows = Object.entries(localSnapshot.meals || {}).flatMap(
               ([key, value]) => {
                 const match = key.match(/^(\d{4}-\d{2}-\d{2})-(lunch|dinner)$/);
 
-                if (!match || typeof value !== "string" || !value.trim()) {
-                  return [];
-                }
+                if (!match) return [];
+
+                const foods = Array.isArray(value)
+                  ? value
+                  : typeof value === "string"
+                    ? [value]
+                    : [];
+
+                const validFoods = foods.filter(
+                  (food) => typeof food === "string" && food.trim(),
+                );
+
+                if (!validFoods.length) return [];
 
                 return [
                   {
                     household_id: householdId,
                     meal_date: match[1],
                     meal_type: match[2],
-                    food_name: value.trim(),
+                    food_name: validFoods[0].trim(),
+                    food_name_2: validFoods[1]?.trim() || null,
                   },
                 ];
               },
@@ -521,7 +538,7 @@ function App() {
           await Promise.all([
             supabase
               .from("meal_entries")
-              .select("meal_date, meal_type, food_name")
+              .select("meal_date, meal_type, food_name, food_name_2")
               .eq("household_id", householdId),
 
             supabase
@@ -550,9 +567,9 @@ function App() {
 
         setMeals(
           Object.fromEntries(
-            mealsResult.data.map((item) => [
+            remoteData.meals.map((item) => [
               `${item.meal_date}-${item.meal_type}`,
-              item.food_name,
+              [item.food_name, item.food_name_2].filter(Boolean),
             ]),
           ),
         );
@@ -1044,7 +1061,12 @@ function App() {
   };
   const openModal = (type, dayIndex = selectedDay) => {
     setModalDay(dayIndex);
-    setFoodName(meals[`${days[dayIndex].key}-${type}`] || "");
+
+    const meal = meals[`${days[dayIndex].key}-${type}`] || [];
+    const mealFoods = Array.isArray(meal) ? meal : meal ? [meal] : [];
+
+    setFoodName(mealFoods[0] || "");
+    setFoodName2(mealFoods[1] || "");
     setModal(type);
   };
 
@@ -1052,18 +1074,38 @@ function App() {
     if (!activeHousehold?.id) return;
 
     let key;
-    let food;
+    let mealFoods = [];
 
     if (modal === "assign") {
       if (!selectedFood) return;
 
       key = `${days[modalDay].key}-${assignmentMeal}`;
-      food = selectedFood;
+
+      const existingMeal = meals[key] || [];
+      mealFoods = Array.isArray(existingMeal)
+        ? [...existingMeal]
+        : existingMeal
+          ? [existingMeal]
+          : [];
+
+      if (mealFoods.includes(selectedFood)) {
+        setModal(null);
+        setSelectedFood("");
+        return;
+      }
+
+      if (mealFoods.length >= 2) {
+        setDataMessage("این وعده از قبل دو غذا دارد.");
+        return;
+      }
+
+      mealFoods.push(selectedFood);
     } else {
       key = `${days[modalDay].key}-${modal}`;
-      food = foodName.trim();
 
-      if (!food) return;
+      mealFoods = [foodName.trim(), foodName2.trim()].filter(Boolean);
+
+      if (!mealFoods.length) return;
     }
 
     const [mealDate, mealType] = [key.slice(0, 10), key.slice(11)];
@@ -1076,7 +1118,8 @@ function App() {
         household_id: activeHousehold.id,
         meal_date: mealDate,
         meal_type: mealType,
-        food_name: food,
+        food_name: mealFoods[0] || null,
+        food_name_2: mealFoods[1] || null,
       },
       {
         onConflict: "household_id,meal_date,meal_type",
@@ -1089,29 +1132,33 @@ function App() {
       return;
     }
 
-    // افزودن غذا به بانک، در صورت فعال بودن چک‌باکس
-    const foodAlreadyExists = foods.some(
-      (item) => item.toLowerCase() === food.toLowerCase(),
-    );
-
-    if (modal !== "assign" && addToFoodBank && !foodAlreadyExists) {
-      const { data, error: foodError } = await supabase
-        .from("foods")
-        .insert({
-          household_id: activeHousehold.id,
-          name: food,
-        })
-        .select("id, name")
-        .single();
-
-      if (foodError) {
-        setDataMessage(
-          "وعده ذخیره شد، اما افزودن غذا به بانک انجام نشد: " +
-            foodError.message,
+    // افزودن غذاها به بانک غذا، در صورت فعال بودن چک‌باکس
+    if (modal !== "assign" && addToFoodBank) {
+      for (const food of mealFoods) {
+        const foodAlreadyExists = foods.some(
+          (item) => item.toLowerCase() === food.toLowerCase(),
         );
-      } else {
-        setFoods((prev) => [...prev, data.name]);
-        setFoodRecords((prev) => [...prev, data]);
+
+        if (!foodAlreadyExists) {
+          const { data, error: foodError } = await supabase
+            .from("foods")
+            .insert({
+              household_id: activeHousehold.id,
+              name: food,
+            })
+            .select("id, name")
+            .single();
+
+          if (foodError) {
+            setDataMessage(
+              "وعده ذخیره شد، اما افزودن غذا به بانک انجام نشد: " +
+                foodError.message,
+            );
+          } else {
+            setFoods((prev) => [...prev, data.name]);
+            setFoodRecords((prev) => [...prev, data]);
+          }
+        }
       }
     }
 
@@ -1119,12 +1166,13 @@ function App() {
 
     setMeals((prev) => ({
       ...prev,
-      [key]: food,
+      [key]: mealFoods,
     }));
 
     setModal(null);
     setSelectedFood("");
     setFoodName("");
+    setFoodName2("");
     setAddToFoodBank(true);
   };
 
@@ -1173,14 +1221,13 @@ function App() {
     statsPeriod === "week" ? days[6].key : getDateKey(new Date());
 
   const statsMealEntries = Object.entries(meals)
-    .filter(([key, food]) => {
+    .filter(([key]) => {
       const match = key.match(/^(\d{4}-\d{2}-\d{2})-(lunch|dinner)$/);
-
-      return (
-        match && food && match[1] >= statsStartDate && match[1] <= statsEndDate
-      );
+      return match && match[1] >= statsStartDate && match[1] <= statsEndDate;
     })
-    .map(([, food]) => food);
+    .flatMap(([, meal]) => {
+      return Array.isArray(meal) ? meal : meal ? [meal] : [];
+    });
 
   const frequentFoods = Object.entries(
     statsMealEntries.reduce((counts, food) => {
@@ -1200,7 +1247,8 @@ function App() {
     /* ===== MEAL CARD COMPONENT ===== */
   }
   const renderMeal = (type, title, icon, className) => {
-    const food = meals[`${days[selectedDay].key}-${type}`];
+    const meal = meals[`${days[selectedDay].key}-${type}`] || [];
+    const mealFoods = Array.isArray(meal) ? meal : meal ? [meal] : [];
     return (
       <div className={`meal-card ${className}`}>
         <div className="meal-info">
@@ -1209,15 +1257,21 @@ function App() {
             <span className="meal-label">{title}</span>
           </div>
 
-          <h3>{food || "هنوز غذایی انتخاب نکردی"}</h3>
+          <div className="meal-food-list">
+            {mealFoods.length > 0 ? (
+              mealFoods.map((food, index) => <div key={index}>{food}</div>)
+            ) : (
+              <h3>هنوز غذایی انتخاب نکردی</h3>
+            )}
+          </div>
         </div>
 
         <div className="meal-actions">
           <button className="add-button" onClick={() => openModal(type)}>
-            {food ? " ویرایش غذا" : "＋ افزودن غذا"}
+            {mealFoods.length > 0 ? "ویرایش وعده" : "＋ افزودن غذا"}
           </button>
 
-          {food && (
+          {mealFoods.length > 0 && (
             <button className="delete-button" onClick={() => deleteMeal(type)}>
               حذف
             </button>
@@ -1718,7 +1772,15 @@ function App() {
                       onClick={() => openModal("lunch", index)}
                     >
                       <span>☀️</span>
-                      <span>{meals[`${day.key}-lunch`] || "افزودن ناهار"}</span>
+                      <span>
+                        {(() => {
+                          const meal = meals[`${day.key}-lunch`] || [];
+                          const mealFoods = Array.isArray(meal) ? meal : [meal];
+                          return mealFoods.length
+                            ? mealFoods.join(" + ")
+                            : "افزودن ناهار";
+                        })()}
+                      </span>
                     </button>
 
                     <button
@@ -1726,7 +1788,15 @@ function App() {
                       onClick={() => openModal("dinner", index)}
                     >
                       <span>🌙</span>
-                      <span>{meals[`${day.key}-dinner`] || "افزودن شام"}</span>
+                      <span>
+                        {(() => {
+                          const meal = meals[`${day.key}-dinner`] || [];
+                          const mealFoods = Array.isArray(meal) ? meal : [meal];
+                          return mealFoods.length
+                            ? mealFoods.join(" + ")
+                            : "افزودن شام";
+                        })()}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -2217,13 +2287,16 @@ function App() {
 
                 <p>اسم غذای موردنظرت رو وارد کن.</p>
 
+                <label className="assignment-label">غذای اول</label>
                 <input
                   type="text"
                   value={foodName}
                   onChange={(e) => setFoodName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && saveMeal()}
+                  placeholder="اسم غذای اول"
                   autoFocus
                 />
+
                 {foodName.trim() &&
                   !foods.some(
                     (food) =>
@@ -2235,9 +2308,10 @@ function App() {
                         .filter(
                           (food) =>
                             food
+                              .trim()
                               .toLowerCase()
                               .startsWith(foodName.trim().toLowerCase()) &&
-                            food.toLowerCase() !==
+                            food.trim().toLowerCase() !==
                               foodName.trim().toLowerCase(),
                         )
                         .map((food) => (
@@ -2252,10 +2326,53 @@ function App() {
                     </div>
                   )}
 
-                {foodName.trim() &&
+                <label className="assignment-label">غذای دوم (اختیاری)</label>
+                <input
+                  type="text"
+                  value={foodName2}
+                  onChange={(e) => setFoodName2(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && saveMeal()}
+                  placeholder="اسم غذای دوم"
+                />
+
+                {foodName2.trim() &&
                   !foods.some(
                     (food) =>
-                      food.toLowerCase() === foodName.trim().toLowerCase(),
+                      food.trim().toLowerCase() ===
+                      foodName2.trim().toLowerCase(),
+                  ) && (
+                    <div className="food-suggestions">
+                      {foods
+                        .filter(
+                          (food) =>
+                            food
+                              .trim()
+                              .toLowerCase()
+                              .startsWith(foodName2.trim().toLowerCase()) &&
+                            food.trim().toLowerCase() !==
+                              foodName2.trim().toLowerCase(),
+                        )
+                        .map((food) => (
+                          <button
+                            type="button"
+                            key={food}
+                            onClick={() => setFoodName2(food)}
+                          >
+                            🍽️ {food}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                {(foodName.trim() || foodName2.trim()) &&
+                  [foodName, foodName2].some(
+                    (name) =>
+                      name.trim() &&
+                      !foods.some(
+                        (food) =>
+                          food.trim().toLowerCase() ===
+                          name.trim().toLowerCase(),
+                      ),
                   ) && (
                     <label className="add-to-food-bank">
                       <input
@@ -2263,7 +2380,7 @@ function App() {
                         checked={addToFoodBank}
                         onChange={(e) => setAddToFoodBank(e.target.checked)}
                       />
-                      <span>این غذا به بانک غذای من هم اضافه شود</span>
+                      <span>غذاهای جدید به بانک غذای من هم اضافه شوند</span>
                     </label>
                   )}
 
