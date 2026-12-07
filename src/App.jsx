@@ -1533,7 +1533,7 @@ function App() {
             </div>
             <div className="welcome-pizza">
               <img
-                src={`${import.meta.env.BASE_URL}yamipick-pot.png`}
+                src={`${import.meta.env.BASE_URL}yamipick-pot.webp`}
                 alt="یامی‌پیک"
               />
             </div>
