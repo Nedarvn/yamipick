@@ -492,7 +492,7 @@ function App() {
           Object.fromEntries(
             remoteData.meals.map((item) => [
               `${item.meal_date}-${item.meal_type}`,
-              item.food_name,
+              [item.food_name, item.food_name_2].filter(Boolean),
             ]),
           ),
         );
@@ -567,7 +567,7 @@ function App() {
 
         setMeals(
           Object.fromEntries(
-            remoteData.meals.map((item) => [
+            mealsResult.data.map((item) => [
               `${item.meal_date}-${item.meal_type}`,
               [item.food_name, item.food_name_2].filter(Boolean),
             ]),
@@ -1210,12 +1210,25 @@ function App() {
   const filteredFoods = foods.filter((food) =>
     food.toLowerCase().includes(searchFood.toLowerCase()),
   );
+  const getPersianMonthStartDate = (date = new Date()) => {
+    const start = new Date(date);
+    start.setHours(12, 0, 0, 0);
+
+    const persianDayFormatter = new Intl.DateTimeFormat("en-US-u-ca-persian", {
+      day: "numeric",
+    });
+
+    while (Number(persianDayFormatter.format(start)) !== 1) {
+      start.setDate(start.getDate() - 1);
+    }
+
+    return start;
+  };
+
   const statsStartDate =
     statsPeriod === "week"
       ? days[0].key
-      : getDateKey(
-          new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-        );
+      : getDateKey(getPersianMonthStartDate());
 
   const statsEndDate =
     statsPeriod === "week" ? days[6].key : getDateKey(new Date());
@@ -1645,7 +1658,35 @@ function App() {
         )}
         {activeTab === "home" && (
           <section className="home-week-section">
-            <p className="home-week-title">{weekTitle}</p>
+            <div className="home-week-header">
+              <p className="home-week-title">{weekTitle}</p>
+
+              <div className="week-navigation">
+                <button
+                  onClick={() =>
+                    setSelectedWeekStart((prev) => {
+                      const next = new Date(prev);
+                      next.setDate(next.getDate() - 7);
+                      return next;
+                    })
+                  }
+                >
+                  هفته قبل
+                </button>
+
+                <button
+                  onClick={() =>
+                    setSelectedWeekStart((prev) => {
+                      const next = new Date(prev);
+                      next.setDate(next.getDate() + 7);
+                      return next;
+                    })
+                  }
+                >
+                  هفته بعد
+                </button>
+              </div>
+            </div>
 
             <div className="week-days">
               {days.map((day, index) => (
@@ -2117,7 +2158,7 @@ function App() {
                   <p>هنوز غذایی در این بازه برنامه‌ریزی نشده.</p>
                 ) : (
                   <div className="frequent-food-list">
-                    {frequentFoods.slice(0, 5).map(([food, count]) => (
+                    {frequentFoods.slice(0, 10).map(([food, count]) => (
                       <div className="frequent-food-item" key={food}>
                         <span>{food}</span>
                         <strong>{count} بار</strong>

@@ -143,6 +143,28 @@ input {
   color: #a4958e;
   font-size: 13px;
 }
+.home-week-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.home-week-header .home-week-title {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.home-week-header .week-navigation {
+  gap: 6px;
+}
+
+.home-week-header .week-navigation button {
+  padding: 7px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
 
 .day {
   display: flex;
@@ -248,6 +270,21 @@ input {
 .meal-icon {
   font-size: 24px;
   flex-shrink: 0;
+}
+/* Welcome image - Desktop */
+.welcome-pizza {
+  width: 280px;
+  height: 280px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-pizza img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .meal-label {
@@ -1925,14 +1962,8 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #f3eee8;
-  font-size: 13px;
-}
 
-.frequent-food-item:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
+  font-size: 13px;
 }
 
 .frequent-food-item span {
@@ -2065,7 +2096,6 @@ input {
 }
 
 .frequent-foods {
-  margin-top: 25px;
   padding: 18px;
   background: #fffaf6;
   border-radius: 16px;
