@@ -33,12 +33,8 @@ const getDateKey = (date) => {
 
 function App() {
   const [selectedDay, setSelectedDay] = useState(() => {
-    const saved = localStorage.getItem("yamipick-selected-day");
-    return saved !== null ? Number(saved) : 0;
+    return (new Date().getDay() + 1) % 7;
   });
-  useEffect(() => {
-    localStorage.setItem("yamipick-selected-day", selectedDay);
-  }, [selectedDay]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedWeekStart, setSelectedWeekStart] = useState(getWeekStart());
   const [selectedMonth, setSelectedMonth] = useState("");
